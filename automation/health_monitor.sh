@@ -5,16 +5,16 @@ CONTAINER="self-healing-app"
 while true; do
     if docker inspect "$CONTAINER" >/dev/null 2>&1; then
 
-        STATUS=$(docker inspect \
-          --format='{{.State.Health.Status}}' "$CONTAINER")
+        STATE=$(docker inspect --format='{{.State.Status}}' "$CONTAINER")
+        HEALTH=$(docker inspect --format='{{if .State.Health}}{{.State.Health.Status}}{{else}}none{{end}}' "$CONTAINER")
 
-        if [ "$STATUS" = "unhealthy" ]; then
-            logger -t self-healing "Unhealthy container detected. Restarting..."
+        if [ "$STATE" != "running" ]; then
+            logger -t self-healing "Container stopped. Attempting recovery."
+            docker start "$CONTAINER" || logger -t self-healing "Recovery failed."
 
-            docker restart --time 10 "$CONTAINER"
-
-            logger -t self-healing "Recovery attempt completed."
-            sleep 60
+        elif [ "$HEALTH" = "unhealthy" ]; then
+            logger -t self-healing "Unhealthy container. Restarting."
+            docker restart --time 10 "$CONTAINER" || logger -t self-healing "Restart failed."
         fi
     fi
 
